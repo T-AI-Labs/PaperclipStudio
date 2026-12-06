@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { type Browser, type Page, test as base, chromium, expect } from '@playwright/test'
 
 /// Built by `npm run build`; it loads its pages from the bundle and the server staged under build/.
-const EXE = resolve(__dirname, '..', 'target', 'release', 'paperclipdesk.exe')
+const EXE = resolve(__dirname, '..', 'target', 'release', 'PaperclipStudio.exe')
 const SHELL_ORIGIN = 'http://tauri.localhost'
 const FIRST_PORT = 9470
 const START_TIMEOUT = 60_000
@@ -56,7 +56,7 @@ async function endLeftover(pidFile: string, port: number) {
   if (existsSync(pidFile)) {
     const pid = readFileSync(pidFile, 'utf8').trim()
     try {
-      execFileSync('taskkill', ['/F', '/T', '/FI', `PID eq ${pid}`, '/FI', 'IMAGENAME eq paperclipdesk.exe'], { stdio: 'ignore' })
+      execFileSync('taskkill', ['/F', '/T', '/FI', `PID eq ${pid}`, '/FI', 'IMAGENAME eq PaperclipStudio.exe'], { stdio: 'ignore' })
     } catch {}
   }
   const deadline = Date.now() + 30_000

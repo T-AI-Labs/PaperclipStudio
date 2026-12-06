@@ -56,7 +56,7 @@ professional formatting suitable for sharing with development and QA teams.
 - The app under test is Paperclip Studio, a desktop app: a menu bar and pages of its own (the shell, on
   `http://tauri.localhost`) over Paperclip's web UI (on `http://localhost:3100`), in two separate browsers. Your browser
   tools reach one of them at a time, chosen by the seed you pass to `planner_setup_page`. Both seeds start the built app
-  (`target/release/paperclipdesk.exe`, from `npm run build`) with a company from a template in front:
+  (`target/release/PaperclipStudio.exe`, from `npm run build`) with a company from a template in front:
   - `e2e/seed.spec.ts` puts them on the shell. Start here; most of the app is there.
   - `e2e/seed-paperclip.spec.ts` puts them on Paperclip's page. Switch to it only to check what Paperclip shows; it
     restarts the app with a new company, which takes about a minute. Switch back the same way.

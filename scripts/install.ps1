@@ -8,11 +8,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'target\release\paperclipdesk.exe'
+$exe = Join-Path $root 'target\release\PaperclipStudio.exe'
 $server = Join-Path $root 'build\server-bundle\win-x64\server'
 $node = Join-Path $root 'build\node-bin\win-x64\node.exe'
 
-$running = Get-Process paperclipdesk -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Destination, [StringComparison]::OrdinalIgnoreCase) }
+$running = Get-Process PaperclipStudio, paperclipdesk -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Destination, [StringComparison]::OrdinalIgnoreCase) }
 if ($running) {
     throw "Paperclip Studio läuft noch aus $Destination. Bitte zuerst beenden."
 }
@@ -40,6 +40,8 @@ if (-not $SkipBuild) {
 $appServer = Join-Path $Destination 'app-server'
 New-Item -ItemType Directory -Force -Path (Join-Path $appServer 'node-bin') | Out-Null
 Copy-Item -Path $exe -Destination $Destination -Force
+# Up to 2.0.0 the executable was paperclipdesk.exe.
+Remove-Item -Path (Join-Path $Destination 'paperclipdesk.exe') -Force -ErrorAction SilentlyContinue
 Copy-Item -Path $node -Destination (Join-Path $appServer 'node-bin') -Force
 Copy-Item -Path (Join-Path (Split-Path -Parent $node) 'LICENSE') -Destination (Join-Path $appServer 'node-bin') -Force
 Copy-Item -Path (Join-Path $root 'THIRD_PARTY_LICENSES.txt') -Destination $Destination -Force
@@ -48,7 +50,7 @@ robocopy $server (Join-Path $appServer 'server') /MIR /NFL /NDL /NJH /NJS /NP | 
 if ($LASTEXITCODE -ge 8) { throw "Kopieren des Servers fehlgeschlagen (robocopy $LASTEXITCODE)" }
 
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Paperclip Studio.lnk'))
-$shortcut.TargetPath = Join-Path $Destination 'paperclipdesk.exe'
+$shortcut.TargetPath = Join-Path $Destination 'PaperclipStudio.exe'
 $shortcut.WorkingDirectory = $Destination
 $shortcut.Save()
 
