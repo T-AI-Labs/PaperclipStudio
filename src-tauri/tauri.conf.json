@@ -1,7 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Paperclip Studio",
-  "version": "2.0.0",
+  "mainBinaryName": "PaperclipStudio",
+  "version": "2.0.1",
   "identifier": "local.paperclipdesk",
   "build": {
     "frontendDist": "../ui/dist",

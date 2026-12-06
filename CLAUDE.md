@@ -5,8 +5,9 @@ or connects to a remote one, and shows Paperclip's own web UI in a native window
 
 Up to 1.6.2 it was called PaperclipDesk; 2.0.0 is the first version under the new name, and 1.x installs update to it. The repository moved to
 `T-AI-Labs/PaperclipStudio`; GitHub sends the old URLs there, which the 1.x apps still use, so no new repository may take
-the old name. The crate and its binary `paperclipdesk`, the `PAPERCLIPDESK_*` variables, the marker of the settings
-export and the names in the credential store keep the old name, so nothing a user has stops working.
+the old name. The crate `paperclipdesk`, the `PAPERCLIPDESK_*` variables, the marker of the settings export and the
+names in the credential store keep the old name, so nothing a user has stops working. Only the executable is renamed,
+to `PaperclipStudio.exe` (`mainBinaryName` in `tauri.conf.json`); the installer deletes the old one on update.
 
 ## The goal
 
@@ -57,7 +58,7 @@ German: they are the keys of the translations, see [Translations](#translations)
 npm run dev                 # the app from source, with hot reload
 npm run playground          # the shell in the browser against a fake host, for design decisions; see below
 npm run check               # clippy, Rust tests, UI build, lint: run it before every commit
-npm run e2e                 # the end-to-end tests against target/release/paperclipdesk.exe; run npm run build first, see below
+npm run e2e                 # the end-to-end tests against target/release/PaperclipStudio.exe; run npm run build first, see below
 npm run build               # release build without an installer
 npm run dist                # release build with the NSIS installer
 npm run app:install         # build and copy to %LOCALAPPDATA%\Paperclip Studio, with a Start menu entry
@@ -186,7 +187,7 @@ Environment variables move the data. **Use them for every test run**, so a test 
 
 ## End-to-end tests
 
-`npm run e2e` runs Playwright against the real app: `e2e/app.ts` starts `target/release/paperclipdesk.exe` with fresh
+`npm run e2e` runs Playwright against the real app: `e2e/app.ts` starts `target/release/PaperclipStudio.exe` with fresh
 data under `%TEMP%\paperclipdesk-e2e`, German texts and no update check, and connects over the DevTools protocol to the
 shell and, once a connection is open, to its Paperclip webview. The data stays there until the next run. One app serves
 the whole run. A test asks for what it needs as a fixture, `paperclip` for the running local server or `company` for a
