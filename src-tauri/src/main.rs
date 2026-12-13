@@ -320,6 +320,12 @@ async fn search_templates(client: Shared<'_>, query: String) -> Result<Vec<githu
     .map_err(|e| e.to_string())?
 }
 
+/// The company packages the list awesome-agents publishes, without a token.
+#[tauri::command]
+async fn listed_templates() -> Result<github::Listed, String> {
+    tauri::async_runtime::spawn_blocking(github::listed).await.map_err(|e| e.to_string())?
+}
+
 /// Searches GitHub for repositories with skills, with the same token as the search for company packages.
 #[tauri::command]
 async fn search_skills(client: Shared<'_>, query: String) -> Result<Vec<github::FoundSkills>, String> {
@@ -740,6 +746,7 @@ fn main() -> anyhow::Result<()> {
             set_assistant_key,
             ask_assistant,
             search_templates,
+            listed_templates,
             search_skills,
             github_access,
             set_github_token,

@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { type FoundSkills, type FoundTemplate, type ProjectLink, type Snapshot, type Team, companyInFront, errorMessage, githubAccess, openProjectLink, readCompanyPackage, searchSkills, searchTemplates, setGithubToken } from '@/lib/client'
+import { type FoundSkills, type FoundTemplate, type ListedTemplates, type ProjectLink, type Snapshot, type Team, companyInFront, errorMessage, githubAccess, listedTemplates, openProjectLink, readCompanyPackage, searchSkills, searchTemplates, setGithubToken } from '@/lib/client'
 import { toast } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
@@ -46,6 +46,7 @@ interface Row {
 }
 
 const CATALOG_REPOSITORY = 'paperclipai/companies'
+const LIST_SOURCE = 'awesome-agents'
 const CLIPMART_SITE = 'clipmart.ai'
 const OWN_SOURCE = 'Paperclip Studio'
 
@@ -143,19 +144,24 @@ const collectionRow = (collection: Collection): Row => ({
     .toLocaleLowerCase(),
 })
 
+const CATEGORIES = [...TEMPLATE_CATEGORIES, ...CLIPMART_CATEGORIES]
+
 /// Copies of catalog packages fill much of what GitHub finds; the table shows the original only.
 const CATALOG_SLUGS = new Set(TEMPLATES.map((template) => template.id))
 
-function foundRow(found: FoundTemplate): Row {
+/// The same package, whether the list names it or the search found it.
+const packageKey = (found: FoundTemplate) => `${found.repository}/${found.folder}`.toLowerCase()
+
+function foundRow(found: FoundTemplate, listed = false): Row {
   return {
-    key: `github:${found.url}`,
+    key: `${listed ? 'listed' : 'github'}:${found.url}`,
     picked: { kind: 'github', found },
     kinds: ['company'],
     name: found.name,
     description: found.description,
     icon: found.avatar,
     source: found.repository,
-    category: null,
+    category: CATEGORIES.find(({ id }) => id === found.category)?.id ?? null,
     stars: found.stars,
     updated: found.updated,
     agents: found.agents.length,
@@ -190,7 +196,6 @@ function foundSkillsRow(found: FoundSkills): Row {
 const stars = (count: number) => new Intl.NumberFormat(document.documentElement.lang, { notation: 'compact', maximumFractionDigits: 1 }).format(count)
 const day = (date: string) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date))
 const dollars = (amount: number) => new Intl.NumberFormat(document.documentElement.lang, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(amount)
-const CATEGORIES = [...TEMPLATE_CATEGORIES, ...CLIPMART_CATEGORIES]
 const categoryLabel = (row: Row) => {
   if (row.picked.kind === 'collection') return t('Sammlung')
   const known = CATEGORIES.find(({ id }) => id === row.category)
@@ -299,8 +304,9 @@ function filters(collections: Collection[]): Filter<Row>[] {
         { id: 'paperclip', label: CATALOG_REPOSITORY, test: (row) => row.picked.kind === 'catalog' },
         { id: 'clipmart', label: CLIPMART_SITE, test: (row) => row.picked.kind === 'clipmart' },
         { id: 'own', label: OWN_SOURCE, test: (row) => row.picked.kind === 'own' },
+        { id: 'listed', label: LIST_SOURCE, test: (row) => row.key.startsWith('listed:') },
         ...collections.map((collection) => ({ id: collection.id, label: collection.id, test: (row: Row) => row.picked.kind === 'collection' && row.picked.collection.id === collection.id })),
-        { id: 'github', label: t('Andere Repos auf GitHub'), test: (row) => row.picked.kind === 'github' || row.picked.kind === 'skills' },
+        { id: 'github', label: t('Andere Repos auf GitHub'), test: (row) => (row.picked.kind === 'github' && !row.key.startsWith('listed:')) || row.picked.kind === 'skills' },
       ],
     },
     { id: 'category', label: t('Kategorie'), column: 'category', options: CATEGORIES.map(({ id, label }) => ({ id, label: t(label), test: (row: Row) => row.category === id })) },
@@ -482,6 +488,7 @@ export type Mode = 'templates' | 'merge' | 'add-agents' | 'add-skills'
 
 function Catalog({ mode, onPick, onOpen }: { mode: Mode; onPick: (row: Row, picked: Picked) => void; onOpen: (picked: Picked) => void }) {
   const [query, setQuery] = useState('')
+  const [listed, setListed] = useState<ListedTemplates | null>(null)
   const [found, setFound] = useState<FoundTemplate[]>([])
   const [foundSkills, setFoundSkills] = useState<FoundSkills[]>([])
   const [searched, setSearched] = useState(false)
@@ -514,8 +521,14 @@ function Catalog({ mode, onPick, onOpen }: { mode: Mode; onPick: (row: Row, pick
       .finally(() => setOpening(null))
   }
 
-  // With a token at hand, what GitHub finds joins the table right away instead of waiting for a search.
+  // Companies come from the list, which needs no token; for skills, with a token at hand, what GitHub finds joins the table right away.
   const searchOnOpen = useEffectEvent(() => {
+    if (companies) {
+      once('listed', listedTemplates)
+        .then(setListed)
+        .catch((e: unknown) => toast.error(errorMessage(e)))
+      return
+    }
     githubAccess()
       .then((access) => {
         if (!access) return
@@ -530,8 +543,9 @@ function Catalog({ mode, onPick, onOpen }: { mode: Mode; onPick: (row: Row, pick
   const collections = useCollections()
   const collectionRows = useMemo(() => collections.map(collectionRow), [collections])
   const known = new Set(collections.map((collection) => collection.id.toLowerCase()))
+  const listedKeys = new Set(listed?.companies.map(packageKey))
   const rows = companies
-    ? [...OWN_ROWS, ...CATALOG_ROWS, ...CLIPMART_ROWS, ...found.filter((hit) => !CATALOG_SLUGS.has(hit.slug)).map(foundRow)]
+    ? [...OWN_ROWS, ...CATALOG_ROWS, ...CLIPMART_ROWS, ...(listed?.companies.map((company) => foundRow(company, true)) ?? []), ...found.filter((hit) => !CATALOG_SLUGS.has(hit.slug) && !listedKeys.has(packageKey(hit))).map((hit) => foundRow(hit))]
     : mode === 'add-agents'
       ? collectionRows.filter((row) => row.kinds.includes('agents'))
       : [...collectionRows.filter((row) => row.kinds.includes('skills')), ...foundSkills.filter((hit) => !known.has(hit.repository.toLowerCase())).map(foundSkillsRow)]
@@ -568,11 +582,12 @@ function Catalog({ mode, onPick, onOpen }: { mode: Mode; onPick: (row: Row, pick
           <>
             {t('Aus dem Katalog github.com/paperclipai/companies, MIT-Lizenz.')} {t('Sterne und Daten von GitHub, Stand {date}.', { date: day(CATALOG_DATE) })}{' '}
             {t('Dazu die kostenlosen Vorlagen von clipmart.ai, Stand {date}; Kosten und Umsätze schätzt die Seite.', { date: day(CLIPMART_DATE) })}
+            {listed && ` ${t('Und die Firmen der Liste awesome-agents, Stand {date}: jede mit Lizenzdatei, importiert in dem Stand, den die Liste geprüft hat.', { date: day(listed.date) })}`}
           </>
         ) : (
           t('Sammlungen von Agenten und Skills auf GitHub unter ihrer eigenen Lizenz, Stand {date}.', { date: day(COLLECTIONS_DATE) })
         )}
-        {searched && ` ${t('Treffer auf GitHub stammen von ihren Autoren; vor dem Import ansehen.')}`}
+        {(searched || listed) && ` ${t('Treffer auf GitHub stammen von ihren Autoren; vor dem Import ansehen.')}`}
       </p>
     </div>
   )

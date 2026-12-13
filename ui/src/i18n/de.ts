@@ -668,6 +668,7 @@ export const de = [
   'Lokales Paperclip nicht verfügbar',
   'Lokal neu starten',
   'Starte den lokalen Server neu, um fortzufahren.',
+  'Und die Firmen der Liste awesome-agents, Stand {date}: jede mit Lizenzdatei, importiert in dem Stand, den die Liste geprüft hat.',
 ] as const
 
 export type Message = (typeof de)[number]

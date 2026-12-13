@@ -669,4 +669,5 @@ export const en: Catalogue = [
   'Local Paperclip unavailable',
   'Restart local',
   'Restart the local server to continue.',
+  'Plus the companies of the list awesome-agents, as of {date}: each with a license file, imported as the list checked it.',
 ]

@@ -37,6 +37,7 @@
     "allow-set-assistant-key",
     "allow-ask-assistant",
     "allow-search-templates",
+    "allow-listed-templates",
     "allow-search-skills",
     "allow-github-access",
     "allow-set-github-token",
