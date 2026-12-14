@@ -334,6 +334,14 @@ export interface FoundTemplate {
   teams: number
   /// The avatar of the repository's owner on GitHub.
   avatar: string | null
+  /// The category the list awesome-agents gives it; the search knows none.
+  category: string | null
+}
+
+/// The companies of the list awesome-agents, and the day it read them from GitHub.
+export interface ListedTemplates {
+  date: string
+  companies: FoundTemplate[]
 }
 
 /// An adapter of the Paperclip in front; its models are empty when Paperclip has no company yet to list them for.
@@ -489,6 +497,8 @@ export const setAssistantKey = (source: string, key: string) => call<void>('set_
 export const askAssistant = (prompt: string) => call<string>('ask_assistant', { prompt })
 /// Needs a token stored with `setGithubToken` or a signed-in GitHub CLI; an empty query finds what GitHub lists first.
 export const searchTemplates = (query: string) => call<FoundTemplate[]>('search_templates', { query })
+/// Needs no token: the list is a file on the list's website, each package pinned to the commit it checked.
+export const listedTemplates = () => call<ListedTemplates>('listed_templates')
 /// A repository with skills somewhere on GitHub, found by its `SKILL.md` files.
 export interface FoundSkills {
   repository: string

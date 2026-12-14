@@ -50,6 +50,16 @@ pub struct Found {
     pub teams: usize,
     /// The avatar of the repository's owner, a URL on GitHub.
     pub avatar: Option<String>,
+    /// The category the list gives it; the search knows none.
+    pub category: Option<String>,
+}
+
+/// The companies the list awesome-agents publishes, and when it read them from GitHub.
+#[derive(Serialize)]
+pub struct Listed {
+    /// YYYY-MM-DD.
+    pub date: String,
+    pub companies: Vec<Found>,
 }
 
 /// An agent of a found package, as far as its hierarchy needs it.
@@ -439,12 +449,97 @@ pub fn search(token: &str, query: &str) -> Result<Vec<Found>, String> {
                 skills: Folder::folders(package.skills.as_ref()).count(),
                 teams: Folder::folders(package.teams.as_ref()).count(),
                 avatar: package.owner.map(|owner| owner.avatar_url),
+                category: None,
                 url: url.into(),
                 repository,
                 folder,
             })
         })
         .collect())
+}
+
+/// The list awesome-agents builds every night: packages beyond the catalog with a license file, each pinned to a commit.
+const LIST: &str = "https://t-ai-labs.github.io/awesome-agents/data/companies.json";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListFile {
+    fetched_at: String,
+    companies: Vec<ListCompany>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListCompany {
+    id: String,
+    name: String,
+    description: String,
+    category: Option<String>,
+    repo: String,
+    path: String,
+    commit: String,
+    source: Option<ListSource>,
+    updated_at: Option<String>,
+    agents: Vec<ListAgent>,
+    skills: Vec<serde_json::Value>,
+    teams: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListSource {
+    repo: String,
+    stars: u64,
+    pushed_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListAgent {
+    slug: String,
+    reports_to: Option<String>,
+}
+
+/// Reads the list; it needs no token and no request to GitHub's API.
+pub fn listed() -> Result<Listed, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
+    let file: ListFile = agent.get(LIST).header("User-Agent", "PaperclipStudio").call().map_err(failed)?.body_mut().with_config().limit(20 * 1024 * 1024).read_json().map_err(failed)?;
+    Ok(listed_from(file))
+}
+
+fn listed_from(file: ListFile) -> Listed {
+    let companies = file
+        .companies
+        .into_iter()
+        .filter_map(|company| {
+            let folder = if company.path == "." { String::new() } else { company.path.trim_matches('/').to_owned() };
+            let pinned = company.commit.len() == 40 && company.commit.chars().all(|c| c.is_ascii_hexdigit());
+            if !plain_repository(&company.repo) || company.repo.eq_ignore_ascii_case(CATALOG_REPOSITORY) || !pinned || !(folder.is_empty() || folder.split('/').all(plain)) {
+                return None;
+            }
+            // Paperclip imports the commit the list checked, not whatever the branch holds by then.
+            let mut url = url::Url::parse(&format!("https://github.com/{}", company.repo)).ok()?;
+            url.query_pairs_mut().append_pair("ref", &company.commit).append_pair("path", &folder);
+            // A copy names the project it is based on; its stars are that project's, not the copy's.
+            let own = company.source.filter(|source| source.repo.eq_ignore_ascii_case(&company.repo));
+            Some(Found {
+                url: url.into(),
+                slug: company.id,
+                name: company.name,
+                description: company.description,
+                stars: own.as_ref().map_or(0, |source| source.stars),
+                updated: own.and_then(|source| source.pushed_at).or(company.updated_at).map(|date| date.chars().take(10).collect()).unwrap_or_default(),
+                agents: company.agents.into_iter().map(|agent| FoundAgent { slug: agent.slug, reports_to: agent.reports_to }).collect(),
+                skills: company.skills.len(),
+                teams: company.teams.len(),
+                avatar: None,
+                category: company.category,
+                repository: company.repo,
+                folder,
+            })
+        })
+        .collect();
+    Listed { date: file.fetched_at.chars().take(10).collect(), companies }
 }
 
 /// A repository with skills somewhere on GitHub, found by its `SKILL.md` files.
@@ -545,8 +640,39 @@ fn cli_token() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Checksum, PinnedFile, agent_query, boss, field, package_query, pinned_files, search_page};
+    use super::{Checksum, PinnedFile, agent_query, boss, field, listed_from, package_query, pinned_files, search_page};
     use crate::i18n;
+
+    #[test]
+    fn a_listed_company_is_pinned_to_the_commit_the_list_checked() {
+        let commit = "f5abe381f24b5b7d59f1d0b4a825b14494ff2034";
+        let company = |repo: &str, path: &str, commit: &str, source: &str| {
+            format!(
+                r#"{{"id":"x","name":"Acme","description":"Builds rockets","category":"business","repo":"{repo}","path":"{path}","commit":"{commit}","source":{{"repo":"{source}","stars":152,"pushedAt":"2026-04-09T15:03:52Z"}},"updatedAt":"2026-04-01T00:00:00Z","agents":[{{"slug":"ceo","reportsTo":null}},{{"slug":"cto","reportsTo":"ceo"}}],"skills":[{{}}],"teams":[]}}"#
+            )
+        };
+        let companies = [
+            company("acme/rockets", "paperclip", commit, "acme/rockets"),
+            company("acme/root", ".", commit, "other/original"),
+            company("paperclipai/companies", "gstack", commit, "paperclipai/companies"),
+            company("acme/branch", "paperclip", "main", "acme/branch"),
+            company("acme/escape", "../secrets", commit, "acme/escape"),
+        ];
+        let file = serde_json::from_str(&format!(r#"{{"fetchedAt":"2026-12-10T17:07:57.213Z","companies":[{}]}}"#, companies.join(","))).unwrap();
+        let listed = listed_from(file);
+        assert_eq!(listed.date, "2026-12-10");
+        assert_eq!(listed.companies.len(), 2);
+
+        let rockets = &listed.companies[0];
+        assert_eq!(rockets.url, format!("https://github.com/acme/rockets?ref={commit}&path=paperclip"));
+        assert_eq!((rockets.stars, rockets.updated.as_str(), rockets.skills, rockets.teams), (152, "2026-04-09", 1, 0));
+        assert_eq!(rockets.agents[1].reports_to.as_deref(), Some("ceo"));
+        assert_eq!(rockets.category.as_deref(), Some("business"));
+
+        let copy = &listed.companies[1];
+        assert_eq!((copy.folder.as_str(), copy.stars, copy.updated.as_str()), ("", 0, "2026-04-01"));
+        assert_eq!(copy.url, format!("https://github.com/acme/root?ref={commit}&path="));
+    }
 
     #[test]
     fn a_front_matter_field_follows_folded_values_and_quotes() {

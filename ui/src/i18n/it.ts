@@ -669,4 +669,5 @@ export const it: Catalogue = [
   'Paperclip locale non disponibile',
   'Riavvia in locale',
   'Riavvia il server locale per continuare.',
+  'E le aziende della lista awesome-agents, aggiornate al {date}: ognuna con un file di licenza, importata nella versione che la lista ha verificato.',
 ]

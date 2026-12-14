@@ -45,6 +45,7 @@ fn main() {
         "set_assistant_key",
         "ask_assistant",
         "search_templates",
+        "listed_templates",
         "search_skills",
         "github_access",
         "set_github_token",

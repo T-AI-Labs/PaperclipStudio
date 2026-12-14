@@ -306,6 +306,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   github_access: () => 'cli',
   set_github_token: () => null,
   search_templates: () => wait(600).then(() => []),
+  listed_templates: () => wait(400).then(() => ({ date: '2026-12-10', companies: [] })),
   search_skills: () => wait(600).then(() => []),
   assistant_sources: () => [
     { id: 'claude_code', label: 'Claude Code', models: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', free: false }, { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', free: false }, { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', free: false }], defaultModel: 'claude-sonnet-5-5', needsKey: false, freeKey: false, ready: true },

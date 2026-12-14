@@ -669,4 +669,5 @@ export const zh: Catalogue = [
   '本地 Paperclip 不可用',
   '重启本地服务器',
   '请重启本地服务器以继续。',
+  '另有 awesome-agents 列表中的公司（截至 {date}）：每家都有许可证文件，导入的是列表检查过的版本。',
 ]
