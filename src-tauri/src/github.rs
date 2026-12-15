@@ -532,7 +532,8 @@ fn listed_from(file: ListFile) -> Listed {
                 agents: company.agents.into_iter().map(|agent| FoundAgent { slug: agent.slug, reports_to: agent.reports_to }).collect(),
                 skills: company.skills.len(),
                 teams: company.teams.len(),
-                avatar: None,
+                // Straight to the avatar host: the shell's CSP allows images only from there, not from github.com, which redirects.
+                avatar: company.repo.split_once('/').map(|(owner, _)| format!("https://avatars.githubusercontent.com/{owner}?size=48")),
                 category: company.category,
                 repository: company.repo,
                 folder,
@@ -668,6 +669,7 @@ mod tests {
         assert_eq!((rockets.stars, rockets.updated.as_str(), rockets.skills, rockets.teams), (152, "2026-04-09", 1, 0));
         assert_eq!(rockets.agents[1].reports_to.as_deref(), Some("ceo"));
         assert_eq!(rockets.category.as_deref(), Some("business"));
+        assert_eq!(rockets.avatar.as_deref(), Some("https://avatars.githubusercontent.com/acme?size=48"));
 
         let copy = &listed.companies[1];
         assert_eq!((copy.folder.as_str(), copy.stars, copy.updated.as_str()), ("", 0, "2026-04-01"));
