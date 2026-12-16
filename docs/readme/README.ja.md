@@ -112,6 +112,14 @@ Windows 10 または 11、64 ビット。最初のローカル起動で Papercli
 </details>
 
 <details>
+<summary><b>インストーラーで Windows が警告するのはなぜですか？</b></summary>
+<br>
+
+インストーラーにはまだコード署名証明書による署名がないため、Windows SmartScreen はこれを認識せず、**Windows によって PC が保護されました** と表示します。**詳細情報** を選び、続けて **実行** を選んでください。各リリースはこのリポジトリのコードから公開の[リリースワークフロー](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml)でビルドされ、アプリ自身の更新は署名されています。
+
+</details>
+
+<details>
 <summary><b>PaperclipDesk を使っています。何が変わりますか？</b></summary>
 <br>
 

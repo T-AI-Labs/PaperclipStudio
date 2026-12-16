@@ -112,6 +112,14 @@ Nein. Die App startet Paperclips eigenen Server unverändert und zeigt Paperclip
 </details>
 
 <details>
+<summary><b>Warum warnt Windows vor dem Installer?</b></summary>
+<br>
+
+Der Installer ist noch nicht mit einem Code-Signing-Zertifikat signiert, deshalb kennt Windows SmartScreen ihn nicht und zeigt **Der Computer wurde durch Windows geschützt**. Wähle **Weitere Informationen**, dann **Trotzdem ausführen**. Jede Version baut der öffentliche [Release-Workflow](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml) aus dem Code dieses Repositorys, und die Updates der App selbst sind signiert.
+
+</details>
+
+<details>
 <summary><b>Ich nutze PaperclipDesk. Was ändert sich?</b></summary>
 <br>
 

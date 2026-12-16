@@ -112,6 +112,14 @@ No. Ejecuta el propio servidor de Paperclip sin cambios y muestra la propia inte
 </details>
 
 <details>
+<summary><b>¿Por qué Windows advierte sobre el instalador?</b></summary>
+<br>
+
+El instalador aún no está firmado con un certificado de firma de código, así que Windows SmartScreen no lo conoce y muestra **Windows protegió su PC**. Elige **Más información** y luego **Ejecutar de todas formas**. Cada versión se compila a partir del código de este repositorio con su [flujo de publicación](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml) público, y las actualizaciones de la propia app están firmadas.
+
+</details>
+
+<details>
 <summary><b>Uso PaperclipDesk. ¿Qué cambia?</b></summary>
 <br>
 

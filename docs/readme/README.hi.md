@@ -112,6 +112,14 @@ Windows 10 या 11, 64-बिट। पहली लोकल शुरुआ�
 </details>
 
 <details>
+<summary><b>Windows इंस्टॉलर के बारे में चेतावनी क्यों देता है?</b></summary>
+<br>
+
+इंस्टॉलर पर अभी कोड-साइनिंग प्रमाणपत्र से हस्ताक्षर नहीं है, इसलिए Windows SmartScreen उसे नहीं पहचानता और **Windows ने आपके PC की सुरक्षा की** दिखाता है। **अधिक जानकारी** चुनें, फिर **फिर भी चलाएँ**। हर रिलीज़ इस रिपॉज़िटरी के कोड से उसके सार्वजनिक [रिलीज़ वर्कफ़्लो](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml) द्वारा बनाई जाती है, और ऐप के अपने अपडेट हस्ताक्षरित होते हैं।
+
+</details>
+
+<details>
 <summary><b>मैं PaperclipDesk इस्तेमाल करता हूँ। क्या बदलता है?</b></summary>
 <br>
 

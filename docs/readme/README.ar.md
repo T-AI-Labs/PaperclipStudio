@@ -114,6 +114,14 @@ Paperclip خادم تشغّله في الطرفية وتستخدمه في علا
 </details>
 
 <details>
+<summary><b>لماذا يحذّر Windows من المثبّت؟</b></summary>
+<br>
+
+المثبّت غير موقّع بعد بشهادة توقيع التعليمات البرمجية، لذلك لا يعرفه Windows SmartScreen ويعرض **قام Windows بحماية الكمبيوتر**. اختر **مزيد من المعلومات**، ثم **تشغيل على أي حال**. يُبنى كل إصدار من شيفرة هذا المستودع عبر [سير عمل الإصدار](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml) العام، وتحديثات التطبيق نفسه موقّعة.
+
+</details>
+
+<details>
 <summary><b>أستخدم PaperclipDesk. ما الذي يتغير؟</b></summary>
 <br>
 
