@@ -112,6 +112,14 @@ Windows 10 或 11，64 位。首次本地启动会下载 Paperclip 服务器，�
 </details>
 
 <details>
+<summary><b>为什么 Windows 会对安装程序发出警告？</b></summary>
+<br>
+
+安装程序尚未使用代码签名证书签名，因此 Windows SmartScreen 不认识它，会显示 **Windows 已保护你的电脑**。选择 **更多信息**，然后选择 **仍要运行**。每个版本都由本仓库公开的[发布工作流](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml)从其代码构建，应用自身的更新均已签名。
+
+</details>
+
+<details>
 <summary><b>我在用 PaperclipDesk，有什么变化？</b></summary>
 <br>
 

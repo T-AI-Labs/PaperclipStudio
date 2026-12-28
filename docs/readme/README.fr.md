@@ -112,6 +112,14 @@ Non. Elle lance le serveur de Paperclip tel quel et affiche l’interface de Pap
 </details>
 
 <details>
+<summary><b>Pourquoi Windows met-il en garde contre l’installateur ?</b></summary>
+<br>
+
+L’installateur n’est pas encore signé avec un certificat de signature de code : Windows SmartScreen ne le connaît donc pas et affiche **Windows a protégé votre ordinateur**. Choisissez **Informations complémentaires**, puis **Exécuter quand même**. Chaque version est construite à partir du code de ce dépôt par son [workflow de publication](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml) public, et les mises à jour de l’application elle-même sont signées.
+
+</details>
+
+<details>
 <summary><b>J’utilise PaperclipDesk. Qu’est-ce qui change ?</b></summary>
 <br>
 

@@ -58,14 +58,15 @@ pub struct Source {
 
 const CLAUDE_MODELS: &[Model] = &[
     Model { id: "claude-fable-5-2", label: "Claude Fable 5.2", free: false },
+    Model { id: "claude-opus-5-6", label: "Claude Opus 5.6", free: false },
     Model { id: "claude-opus-5-5", label: "Claude Opus 5.5", free: false },
-    Model { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", free: false },
+    Model { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", free: false },
     Model { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", free: false },
 ];
 
 /// The sources the settings offer, in their order: the subscription without a key first, then the providers with a free key.
 pub const SOURCES: &[Source] = &[
-    Source { id: "claude_code", label: "Claude Code", dialect: Dialect::ClaudeCode, endpoint: "", models: CLAUDE_MODELS, default_model: "claude-sonnet-5-5", key_url: None, free_key: false },
+    Source { id: "claude_code", label: "Claude Code", dialect: Dialect::ClaudeCode, endpoint: "", models: CLAUDE_MODELS, default_model: "claude-sonnet-5-6", key_url: None, free_key: false },
     Source {
         id: "google",
         label: "Google AI",
@@ -113,7 +114,7 @@ pub const SOURCES: &[Source] = &[
         dialect: Dialect::Anthropic,
         endpoint: "https://api.anthropic.com/v1/messages",
         models: CLAUDE_MODELS,
-        default_model: "claude-sonnet-5-5",
+        default_model: "claude-sonnet-5-6",
         key_url: Some("https://console.anthropic.com/settings/keys"),
         free_key: false,
     },

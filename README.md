@@ -112,6 +112,14 @@ No. It runs Paperclip's own server unchanged and shows Paperclip's own interface
 </details>
 
 <details>
+<summary><b>Why does Windows warn me about the installer?</b></summary>
+<br>
+
+The installer is not signed with a code-signing certificate yet, so Windows SmartScreen does not know it and shows **Windows protected your PC**. Choose **More info**, then **Run anyway**. Every release is built from this repository's code by its public [release workflow](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml), and the app's own updates are signed.
+
+</details>
+
+<details>
 <summary><b>I use PaperclipDesk. What changes?</b></summary>
 <br>
 

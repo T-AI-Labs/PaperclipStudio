@@ -112,6 +112,14 @@ No. Avvia il server di Paperclip senza modifiche e mostra l’interfaccia di Pap
 </details>
 
 <details>
+<summary><b>Perché Windows avvisa dell’installer?</b></summary>
+<br>
+
+L’installer non è ancora firmato con un certificato di firma del codice, quindi Windows SmartScreen non lo riconosce e mostra **PC protetto da Windows**. Scegli **Ulteriori informazioni**, poi **Esegui comunque**. Ogni versione è compilata dal codice di questo repository dal suo [workflow di rilascio](https://github.com/T-AI-Labs/PaperclipStudio/actions/workflows/deploy-release.yml) pubblico, e gli aggiornamenti dell’app stessa sono firmati.
+
+</details>
+
+<details>
 <summary><b>Uso PaperclipDesk. Cosa cambia?</b></summary>
 <br>
 
