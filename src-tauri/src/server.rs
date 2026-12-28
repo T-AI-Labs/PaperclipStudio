@@ -107,9 +107,11 @@ pub fn is_same_process(left: Option<u32>, right: Option<u32>) -> bool {
 }
 
 /// Tools the server starts, such as the `claude` CLI, are often installed where a GUI process's PATH may not reach.
-fn enriched_path() -> OsString {
+/// The package's own OpenCode comes first: Paperclip passes the flags of that version, which the user's may no longer know.
+fn enriched_path(server_dir: &Path) -> OsString {
     let base = std::env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(&base).collect();
+    let opencode = server_dir.join("node_modules").join("opencode-ai").join("bin");
+    let mut dirs: Vec<PathBuf> = opencode.is_dir().then_some(opencode).into_iter().chain(std::env::split_paths(&base)).collect();
     let candidates = [dirs::home_dir().map(|home| home.join(".local").join("bin")), dirs::config_dir().map(|roaming| roaming.join("npm"))];
     for candidate in candidates.into_iter().flatten() {
         let known = dirs.iter().any(|dir| dir.as_os_str().eq_ignore_ascii_case(candidate.as_os_str()));
@@ -131,7 +133,7 @@ pub fn start_server(
     let mut child = Command::new(&layout.node)
         .arg(layout.entry())
         .current_dir(&layout.cwd)
-        .env("PATH", enriched_path())
+        .env("PATH", enriched_path(&layout.server_dir))
         .env("NODE_ENV", "production")
         .env("PORT", port.to_string())
         .env("PAPERCLIP_HOME", paperclip_home)
@@ -374,6 +376,17 @@ mod tests {
         assert_eq!(layout.entry(), dist.join("index.js"));
         std::fs::write(dist.join("server.bundle.mjs"), "").unwrap();
         assert_eq!(layout.entry(), dist.join("server.bundle.mjs"));
+        let _ = std::fs::remove_dir_all(&server_dir);
+    }
+
+    #[test]
+    fn the_opencode_of_the_package_comes_before_the_users() {
+        let server_dir = std::env::temp_dir().join(format!("paperclipdesk-opencode-{}", uuid::Uuid::new_v4()));
+        let opencode = server_dir.join("node_modules").join("opencode-ai").join("bin");
+        let dirs = || std::env::split_paths(&enriched_path(&server_dir)).collect::<Vec<_>>();
+        assert!(!dirs().contains(&opencode));
+        std::fs::create_dir_all(&opencode).unwrap();
+        assert_eq!(dirs().first(), Some(&opencode));
         let _ = std::fs::remove_dir_all(&server_dir);
     }
 
