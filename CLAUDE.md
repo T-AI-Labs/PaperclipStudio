@@ -98,7 +98,7 @@ Tauri build script fails on the stale ones with "failed to read plugin permissio
 | `src-tauri/src/tray.rs` | The icon in the notification area and its menu, switched by `show_tray` |
 | `src-tauri/src/shortcuts.rs` | The keys of the actions, caught in every webview before its page sees them |
 | `src-tauri/src/server.rs`, `server_package.rs` | The local server process, the download of its package and the signed list of newer versions |
-| `src-tauri/src/instance.rs` | The local instance: `config.json`, `.env`, reset |
+| `src-tauri/src/instance.rs` | The local instance: `config.json`, `.env` and the secret in it that signs the agents' tokens, reset |
 | `src-tauri/src/connection/` | Saved connections, the check of a remote, what the Paperclip webview may open |
 | `ui/src/App.tsx` | Which page or panel is shown; pages are in `ui/src/pages`, the settings panels in `ui/src/panels` |
 | `ui/src/lib/client.ts` | Every command and type the shell shares with the host |

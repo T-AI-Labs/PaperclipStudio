@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -81,6 +82,30 @@ pub fn write_config(instance: &Path, file: ConfigFile, content: &str) -> Result<
     }
     std::fs::create_dir_all(instance).map_err(failed)?;
     std::fs::write(&path, content).map_err(failed)
+}
+
+/// Signs the tokens the server's agents work with. Paperclip's own onboarding, which the app skips, writes it to the same file.
+const AGENT_SECRET: &str = "PAPERCLIP_AGENT_JWT_SECRET";
+
+/// Without the secret agents run without `PAPERCLIP_API_KEY` and cannot finish their tasks. The rest of `.env` stays as it is.
+pub fn ensure_agent_secret(instance: &Path) -> std::io::Result<()> {
+    let path = config_path(instance, ConfigFile::Env);
+    let content = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        read => read?,
+    };
+    let is_set = |line: &str| {
+        let line = line.trim_start();
+        line.strip_prefix("export ").unwrap_or(line).split_once('=').is_some_and(|(name, value)| name.trim() == AGENT_SECRET && !value.trim().trim_matches(['"', '\'']).is_empty())
+    };
+    if content.lines().any(is_set) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(instance)?;
+    let separator = if content.is_empty() || content.ends_with('\n') { "" } else { "\n" };
+    let secret = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+    file.write_all(format!("{separator}{AGENT_SECRET}={secret}\n").as_bytes())
 }
 
 /// Empties the instance. `backup` moves the old data aside under the returned path instead of deleting it;
@@ -169,6 +194,34 @@ mod tests {
         write_config(&instance, ConfigFile::Config, "  ").unwrap();
         assert!(!config_path(&instance, ConfigFile::Config).exists());
         assert_eq!(read_config(&instance, ConfigFile::Config), "");
+        std::fs::remove_dir_all(instance.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_agent_secret_is_added_once_and_leaves_the_rest_of_the_file() {
+        let instance = temp_instance();
+        ensure_agent_secret(&instance).unwrap();
+        let created = read_config(&instance, ConfigFile::Env);
+        assert_eq!(created.trim_end().strip_prefix("PAPERCLIP_AGENT_JWT_SECRET=").map(str::len), Some(64));
+        ensure_agent_secret(&instance).unwrap();
+        assert_eq!(read_config(&instance, ConfigFile::Env), created);
+
+        for own in ["PAPERCLIP_AGENT_JWT_SECRET=mine", "export PAPERCLIP_AGENT_JWT_SECRET = \"mine\"\r\nA=1\r\n"] {
+            write_config(&instance, ConfigFile::Env, own).unwrap();
+            ensure_agent_secret(&instance).unwrap();
+            assert_eq!(read_config(&instance, ConfigFile::Env), own);
+        }
+
+        for other in ["A=1", "# PAPERCLIP_AGENT_JWT_SECRET=old\nPAPERCLIP_AGENT_JWT_SECRET=\n"] {
+            write_config(&instance, ConfigFile::Env, other).unwrap();
+            ensure_agent_secret(&instance).unwrap();
+            let content = read_config(&instance, ConfigFile::Env);
+            let added = content.strip_prefix(other).unwrap().trim_start();
+            assert_eq!(added.trim_end().strip_prefix("PAPERCLIP_AGENT_JWT_SECRET=").map(str::len), Some(64));
+        }
+
+        std::fs::write(config_path(&instance, ConfigFile::Env), [0xff, 0xfe, b'A']).unwrap();
+        assert!(ensure_agent_secret(&instance).is_err());
         std::fs::remove_dir_all(instance.parent().unwrap()).unwrap();
     }
 

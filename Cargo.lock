@@ -2736,7 +2736,7 @@ dependencies = [
 
 [[package]]
 name = "paperclipdesk"
-version = "2.1.3"
+version = "2.1.4"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
