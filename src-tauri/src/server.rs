@@ -130,6 +130,12 @@ pub fn bundled_claude_version(server_dir: &Path) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(&package).ok()?["claudeCodeVersion"].as_str().map(str::to_owned)
 }
 
+/// Windows lets only administrators and the developer mode create symbolic links, and Paperclip links its agents' skills. The
+/// server gets a junction instead, which needs no such right.
+fn folder_links() -> String {
+    format!("data:text/javascript,{}", include_str!("folder-links.mjs"))
+}
+
 /// Starts the server and returns its PID. Every line it prints goes to `on_line`; `on_exit` runs once with the exit code.
 pub fn start_server(
     layout: &ServerLayout,
@@ -139,6 +145,7 @@ pub fn start_server(
     on_exit: impl FnOnce(Option<i32>) + Send + 'static,
 ) -> std::io::Result<u32> {
     let mut child = Command::new(&layout.node)
+        .args(["--import", &folder_links()])
         .arg(layout.entry())
         .current_dir(&layout.cwd)
         .env("PATH", enriched_path(&layout.server_dir))

@@ -395,32 +395,45 @@ fn give_run_defaults(webview: &Webview, company: &str, agents: Vec<serde_json::V
 
 const CLAUDE_VARIABLE: &str = "CLAUDE_CODE_EXECUTABLE";
 
-/// Has every Claude agent on this computer run `own`, the user's Claude Code, also those the app did not create: Paperclip's
-/// environment for this computer names it, and an agent's own settings still win. Without `own` Paperclip's stays in use.
-/// False while there is no such environment; Paperclip makes it with the first company.
-pub fn share_claude(webview: &Webview, company: &Company, own: Option<&Path>) -> Result<bool, String> {
+/// Paperclip hands the commands of a Codex agent only the variables it knows and those its environment names. Without
+/// `SystemRoot` neither PowerShell nor a network connection starts on Windows, without `USERPROFILE` there is no `~`.
+const WINDOWS_VARIABLES: [&str; 2] = ["SystemRoot", "USERPROFILE"];
+
+/// Tells Paperclip's environment for this computer what its agents need, also those the app did not create; an agent's own
+/// settings still win. `claude` is the user's Claude Code, which every Claude agent then runs; without it Paperclip's stays
+/// in use. False while there is no such environment; Paperclip makes it with the first company.
+pub fn share_computer(webview: &Webview, company: &Company, claude: Option<&Path>) -> Result<bool, String> {
     if !plain_id(&company.id) {
         return Ok(false);
     }
     let environments = request(webview, "GET", &format!("/api/companies/{}/environments", company.id), serde_json::Value::Null)?;
     let Some(local) = environments.as_array().into_iter().flatten().find(|environment| environment["driver"] == "local") else { return Ok(false) };
-    if let Some((id, variables)) = local["id"].as_str().filter(|id| plain_id(id)).zip(with_claude(&local["envVars"], own)) {
+    let windows = WINDOWS_VARIABLES.map(|name| (name, std::env::var_os(name).map(PathBuf::from)));
+    let own: Vec<_> = windows.iter().map(|(name, path)| (*name, path.as_deref())).chain([(CLAUDE_VARIABLE, claude)]).collect();
+    if let Some((id, variables)) = local["id"].as_str().filter(|id| plain_id(id)).zip(with_paths(&local["envVars"], &own)) {
         request(webview, "PATCH", &format!("/api/environments/{id}?companyId={}", company.id), serde_json::json!({ "envVars": variables }))?;
     }
     Ok(true)
 }
 
-/// The variables of an environment with `own` as the Claude Code to run; None when they stay as they are. One that is
-/// set already is only replaced once its program is gone, which would fail every run.
-fn with_claude(variables: &serde_json::Value, own: Option<&Path>) -> Option<serde_json::Value> {
-    let mut variables = variables.as_object()?.clone();
-    let gone = variables.get(CLAUDE_VARIABLE).map(|known| known["value"].as_str().map(Path::new).is_some_and(|path| path.is_absolute() && !path.is_file()));
-    match (gone, own) {
-        (Some(false), _) | (None, None) => return None,
-        (_, Some(own)) => variables.insert(CLAUDE_VARIABLE.to_owned(), serde_json::json!({ "type": "plain", "value": own })),
-        (Some(true), None) => variables.remove(CLAUDE_VARIABLE),
-    };
-    Some(variables.into())
+/// The variables of an environment with the paths of `own`; None when they stay as they are. One that is set already is only
+/// replaced once its path is gone, which would fail every run. Windows does not tell the case of their names apart.
+fn with_paths(variables: &serde_json::Value, own: &[(&str, Option<&Path>)]) -> Option<serde_json::Value> {
+    let known = variables.as_object()?;
+    let mut variables = known.clone();
+    for (name, path) in own {
+        let set = known.iter().find(|(key, _)| key.eq_ignore_ascii_case(name));
+        if set.is_some_and(|(_, value)| value["value"].as_str().map(Path::new).is_none_or(|path| !path.is_absolute() || path.exists())) {
+            continue;
+        }
+        if let Some((key, _)) = set {
+            variables.remove(key);
+        }
+        if let Some(path) = path {
+            variables.insert((*name).to_owned(), serde_json::json!({ "type": "plain", "value": path }));
+        }
+    }
+    (variables != *known).then(|| variables.into())
 }
 
 /// Paperclip lists the newest release of each model family first.
@@ -846,7 +859,8 @@ mod tests {
     }
 
     #[test]
-    fn the_environment_names_the_users_claude_code_unless_it_names_one_that_exists() {
+    fn the_environment_names_a_path_of_this_computer_unless_it_names_one_that_exists() {
+        let with_claude = |variables: &serde_json::Value, own: Option<&Path>| with_paths(variables, &[(CLAUDE_VARIABLE, own)]);
         let own = std::env::current_exe().unwrap();
         let named = |path: &Path| serde_json::json!({ "OTHER": { "type": "plain", "value": "1" }, "CLAUDE_CODE_EXECUTABLE": { "type": "plain", "value": path } });
         let without = serde_json::json!({ "OTHER": { "type": "plain", "value": "1" } });
@@ -855,9 +869,16 @@ mod tests {
         assert_eq!(with_claude(&without, None), None);
         assert_eq!(with_claude(&named(&own), Some(&gone)), None);
         assert_eq!(with_claude(&named(&gone), Some(&own)), Some(named(&own)));
-        assert_eq!(with_claude(&named(&gone), None), Some(without));
+        assert_eq!(with_claude(&named(&gone), None), Some(without.clone()));
         assert_eq!(with_claude(&serde_json::json!({ "CLAUDE_CODE_EXECUTABLE": { "type": "secret_ref", "secretId": "a" } }), Some(&own)), None);
         assert_eq!(with_claude(&serde_json::Value::Null, Some(&own)), None);
+
+        let folder = own.parent().unwrap();
+        let both = with_paths(&without, &[("SystemRoot", Some(folder)), (CLAUDE_VARIABLE, Some(&own))]).unwrap();
+        assert_eq!(both["SystemRoot"], serde_json::json!({ "type": "plain", "value": folder }));
+        assert_eq!(both["CLAUDE_CODE_EXECUTABLE"]["value"], serde_json::json!(own));
+        assert_eq!(both["OTHER"], without["OTHER"]);
+        assert_eq!(with_paths(&serde_json::json!({ "SYSTEMROOT": { "type": "plain", "value": folder } }), &[("SystemRoot", Some(folder))]), None);
     }
 
     #[test]

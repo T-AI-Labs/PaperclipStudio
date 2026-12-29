@@ -40,6 +40,11 @@ test('creates a company from a template of its own', async ({ app, paperclip, sh
   await shell.keyboard.press('Escape')
 })
 
+test('tells Paperclip what the commands of its agents need on this computer', async ({ company, paperclip }) => {
+  const local = async () => (await api<{ driver: string; envVars: Record<string, { value?: string }> }[]>(paperclip, `/api/companies/${company.id}/environments`)).find((environment) => environment.driver === 'local')
+  await expect.poll(async () => (await local())?.envVars).toMatchObject({ SystemRoot: { value: process.env.SystemRoot }, USERPROFILE: { value: process.env.USERPROFILE } })
+})
+
 test('lists every agent of the company in the team overview', async ({ company, paperclip, shell }) => {
   const agents = await agentsOf(paperclip, company.id)
   await openTeam(shell, company, 'Team')

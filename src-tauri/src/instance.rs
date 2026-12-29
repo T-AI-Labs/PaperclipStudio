@@ -150,7 +150,12 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        let kind = entry.file_type()?;
+        // A linked folder is a skill's, which Paperclip links again with the next run.
+        if kind.is_symlink() && !entry.path().is_file() {
+            continue;
+        }
+        if kind.is_dir() {
             copy_dir(&entry.path(), &target)?;
         } else {
             std::fs::copy(entry.path(), target)?;
@@ -249,5 +254,26 @@ mod tests {
         assert!(instance.join("db").join("PG_VERSION").is_file());
         std::fs::remove_dir_all(instance.parent().unwrap()).unwrap();
         assert_eq!(super::backup(&instance, "x").unwrap(), None);
+    }
+
+    #[test]
+    fn a_backup_leaves_linked_folders_out() {
+        let instance = temp_instance();
+        let skill = instance.with_file_name("skill");
+        let link = |name: &str| {
+            std::fs::create_dir_all(&skill).unwrap();
+            assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).args([&instance.join(name), &skill]).output().unwrap().status.success());
+        };
+        link("broken");
+        std::fs::remove_dir(&skill).unwrap();
+        assert!(super::backup(&instance, "1").unwrap().is_some());
+        std::fs::remove_dir(instance.join("broken")).unwrap();
+
+        link("linked");
+        std::fs::write(skill.join("SKILL.md"), "").unwrap();
+        let backup = super::backup(&instance, "2").unwrap().unwrap();
+        assert!(backup.join("db").join("PG_VERSION").is_file());
+        assert!(!backup.join("linked").exists());
+        std::fs::remove_dir_all(instance.parent().unwrap()).unwrap();
     }
 }
