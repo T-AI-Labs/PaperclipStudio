@@ -245,10 +245,22 @@ fn ask_provider(source: &Source, key: &str, model: &str, prompt: &str) -> Result
     Some(answer(source.dialect, &value)).filter(|text| !text.is_empty()).ok_or_else(|| i18n::f("{} hat keine Antwort geliefert.", &[&source.label]))
 }
 
-/// The Claude Code CLI of this machine, as its native installer puts it: on the PATH or in ~/.local/bin.
+/// The Claude Code CLI of this machine: on the PATH, in ~/.local/bin, where its native installer puts it, or in npm's global folder.
 pub fn find() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect::<Vec<_>>()).unwrap_or_default();
-    path.into_iter().chain(dirs::home_dir().map(|home| home.join(".local").join("bin"))).map(|dir| dir.join("claude.exe")).find(|exe| exe.is_file())
+    let usual = [dirs::home_dir().map(|home| home.join(".local").join("bin")), dirs::config_dir().map(|roaming| roaming.join("npm"))];
+    path.into_iter().chain(usual.into_iter().flatten()).find_map(|dir| find_in(&dir))
+}
+
+/// npm puts only a `claude.cmd` on the PATH; the program itself is in the package next to it.
+fn find_in(dir: &Path) -> Option<PathBuf> {
+    [dir.join("claude.exe"), dir.join("node_modules").join("@anthropic-ai").join("claude-code").join("bin").join("claude.exe")].into_iter().find(|exe| exe.is_file())
+}
+
+/// The version of a Claude Code CLI, e.g. `2.1.356`.
+pub fn version(claude: &Path) -> Option<String> {
+    let output = Command::new(claude).arg("--version").stdin(Stdio::null()).creation_flags(CREATE_NO_WINDOW).output().ok()?;
+    String::from_utf8_lossy(&output.stdout).split_whitespace().next().filter(|version| crate::server_package::is_version(version)).map(str::to_owned)
 }
 
 #[derive(Deserialize)]
@@ -323,6 +335,18 @@ mod tests {
             assert!(source.models.iter().any(|model| model.id == source.default_model), "{}", source.id);
             assert_eq!(source.dialect == Dialect::ClaudeCode, source.key_url.is_none(), "{}", source.id);
         }
+    }
+
+    #[test]
+    fn claude_code_is_found_as_npm_installs_it() {
+        let npm = std::env::temp_dir().join(format!("paperclipdesk-npm-{}", uuid::Uuid::new_v4()));
+        let bin = npm.join("node_modules").join("@anthropic-ai").join("claude-code").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(npm.join("claude.cmd"), "").unwrap();
+        assert_eq!(find_in(&npm), None);
+        std::fs::write(bin.join("claude.exe"), "").unwrap();
+        assert_eq!(find_in(&npm), Some(bin.join("claude.exe")));
+        std::fs::remove_dir_all(npm).unwrap();
     }
 
     #[test]

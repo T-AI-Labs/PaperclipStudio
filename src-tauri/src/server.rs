@@ -122,6 +122,14 @@ fn enriched_path(server_dir: &Path) -> OsString {
     std::env::join_paths(dirs).unwrap_or(base)
 }
 
+/// The version of the Claude Code the server brings and starts its Claude agents with.
+pub fn bundled_claude_version(server_dir: &Path) -> Option<String> {
+    let modules = server_dir.join("node_modules");
+    let sdk = |modules: &Path| std::fs::read_to_string(modules.join("@anthropic-ai").join("claude-agent-sdk").join("package.json")).ok();
+    let package = sdk(&modules.join("@agentclientprotocol").join("claude-agent-acp").join("node_modules")).or_else(|| sdk(&modules))?;
+    serde_json::from_str::<serde_json::Value>(&package).ok()?["claudeCodeVersion"].as_str().map(str::to_owned)
+}
+
 /// Starts the server and returns its PID. Every line it prints goes to `on_line`; `on_exit` runs once with the exit code.
 pub fn start_server(
     layout: &ServerLayout,
