@@ -393,6 +393,36 @@ fn give_run_defaults(webview: &Webview, company: &str, agents: Vec<serde_json::V
     Ok(())
 }
 
+const CLAUDE_VARIABLE: &str = "CLAUDE_CODE_EXECUTABLE";
+
+/// Has every Claude agent on this computer run `own`, the user's Claude Code, also those the app did not create: Paperclip's
+/// environment for this computer names it, and an agent's own settings still win. Without `own` Paperclip's stays in use.
+/// False while there is no such environment; Paperclip makes it with the first company.
+pub fn share_claude(webview: &Webview, company: &Company, own: Option<&Path>) -> Result<bool, String> {
+    if !plain_id(&company.id) {
+        return Ok(false);
+    }
+    let environments = request(webview, "GET", &format!("/api/companies/{}/environments", company.id), serde_json::Value::Null)?;
+    let Some(local) = environments.as_array().into_iter().flatten().find(|environment| environment["driver"] == "local") else { return Ok(false) };
+    if let Some((id, variables)) = local["id"].as_str().filter(|id| plain_id(id)).zip(with_claude(&local["envVars"], own)) {
+        request(webview, "PATCH", &format!("/api/environments/{id}?companyId={}", company.id), serde_json::json!({ "envVars": variables }))?;
+    }
+    Ok(true)
+}
+
+/// The variables of an environment with `own` as the Claude Code to run; None when they stay as they are. One that is
+/// set already is only replaced once its program is gone, which would fail every run.
+fn with_claude(variables: &serde_json::Value, own: Option<&Path>) -> Option<serde_json::Value> {
+    let mut variables = variables.as_object()?.clone();
+    let gone = variables.get(CLAUDE_VARIABLE).map(|known| known["value"].as_str().map(Path::new).is_some_and(|path| path.is_absolute() && !path.is_file()));
+    match (gone, own) {
+        (Some(false), _) | (None, None) => return None,
+        (_, Some(own)) => variables.insert(CLAUDE_VARIABLE.to_owned(), serde_json::json!({ "type": "plain", "value": own })),
+        (Some(true), None) => variables.remove(CLAUDE_VARIABLE),
+    };
+    Some(variables.into())
+}
+
 /// Paperclip lists the newest release of each model family first.
 fn newest_opus(models: &serde_json::Value) -> Option<String> {
     models.as_array()?.iter().filter_map(|model| model["id"].as_str()).find(|id| id.contains("opus")).map(str::to_owned)
@@ -813,6 +843,21 @@ mod tests {
         assert!(engine(claude, false).is_null());
         assert!(engine(serde_json::json!({ "adapterType": "claude_local", "adapterConfig": { "engine": "acp" } }), true).is_null());
         assert!(engine(serde_json::json!({ "adapterType": "codex_local", "adapterConfig": {} }), true).is_null());
+    }
+
+    #[test]
+    fn the_environment_names_the_users_claude_code_unless_it_names_one_that_exists() {
+        let own = std::env::current_exe().unwrap();
+        let named = |path: &Path| serde_json::json!({ "OTHER": { "type": "plain", "value": "1" }, "CLAUDE_CODE_EXECUTABLE": { "type": "plain", "value": path } });
+        let without = serde_json::json!({ "OTHER": { "type": "plain", "value": "1" } });
+        let gone = own.with_file_name("no-such-claude.exe");
+        assert_eq!(with_claude(&without, Some(&own)), Some(named(&own)));
+        assert_eq!(with_claude(&without, None), None);
+        assert_eq!(with_claude(&named(&own), Some(&gone)), None);
+        assert_eq!(with_claude(&named(&gone), Some(&own)), Some(named(&own)));
+        assert_eq!(with_claude(&named(&gone), None), Some(without));
+        assert_eq!(with_claude(&serde_json::json!({ "CLAUDE_CODE_EXECUTABLE": { "type": "secret_ref", "secretId": "a" } }), Some(&own)), None);
+        assert_eq!(with_claude(&serde_json::Value::Null, Some(&own)), None);
     }
 
     #[test]

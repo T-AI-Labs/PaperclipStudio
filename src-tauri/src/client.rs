@@ -1,6 +1,7 @@
 use crate::i18n;
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -250,6 +251,8 @@ pub struct Client {
     companies: Mutex<Option<companies::Known>>,
     /// Bumped whenever the app itself moves Paperclip to another company, so a list read before that does not undo it.
     companies_generation: AtomicU64,
+    /// The view whose local server was given the user's Claude Code, see `share_claude`.
+    claude_shared: Mutex<Option<String>>,
     remote_debugging_port: Option<u16>,
     /// The browser profiles in the order their ports follow the first one; the shell's comes first.
     debugged_profiles: Mutex<Vec<String>>,
@@ -283,6 +286,7 @@ impl Client {
             bar_in_full_screen: AtomicBool::new(false),
             companies: Mutex::default(),
             companies_generation: AtomicU64::new(0),
+            claude_shared: Mutex::default(),
             remote_debugging_port,
             debugged_profiles: Mutex::new(vec![SHELL_PROFILE.into()]),
         })
@@ -835,6 +839,7 @@ impl Client {
             }
             let generation = client.companies_generation.load(Ordering::SeqCst);
             let known = companies::read(&webview);
+            client.share_claude(&webview, &known);
             let changed = {
                 let mut stored = client.companies.lock().unwrap();
                 let current = client.companies_generation.load(Ordering::SeqCst) == generation && stored.as_ref() != Some(&known);
@@ -855,9 +860,30 @@ impl Client {
         self.companies.lock().unwrap().clone().filter(|known| known.view == view)
     }
 
-    /// Whether the agents of the connection in front run on this computer and find the user's Claude Code here.
+    /// Whether the agents of the connection in front run on this computer.
+    fn agents_run_here(&self) -> bool {
+        self.current.lock().unwrap().as_ref().is_some_and(|connection| connection.mode == ConnectionMode::LocalEmbedded)
+    }
+
     fn agents_have_claude_code(&self) -> bool {
-        self.current.lock().unwrap().as_ref().is_some_and(|connection| connection.mode == ConnectionMode::LocalEmbedded) && crate::assistant::find().is_some()
+        self.agents_run_here() && crate::assistant::find().is_some()
+    }
+
+    /// Has the Claude agents of the local server run the user's Claude Code when it is newer than the one Paperclip
+    /// brings, which can be too old for its newest models. Once per start of the server.
+    fn share_claude(&self, webview: &Webview, known: &companies::Known) {
+        let Some(company) = known.companies.iter().flatten().next() else { return };
+        if !self.agents_run_here() || self.claude_shared.lock().unwrap().as_deref() == Some(&known.view) {
+            return;
+        }
+        let bundled = self.layout().ok().and_then(|layout| server::bundled_claude_version(&layout.server_dir));
+        let newer = |claude: &PathBuf| crate::assistant::version(claude).zip(bundled.as_ref()).is_some_and(|(own, bundled)| server_package::is_newer(&own, bundled));
+        match companies::share_claude(webview, company, crate::assistant::find().filter(newer).as_deref()) {
+            Ok(false) => return,
+            Ok(true) => {}
+            Err(e) => tracing::warn!("naming the user's Claude Code to Paperclip: {e}"),
+        }
+        *self.claude_shared.lock().unwrap() = Some(known.view.clone());
     }
 
     /// Imports a template as a new company and switches to it once Paperclip has made it.
@@ -865,6 +891,7 @@ impl Client {
         let webview = self.paperclip_webview().ok_or_else(|| i18n::t("Keine Paperclip-Verbindung ist offen.").to_owned())?;
         let id = companies::import(&webview, source, name, secrets, adapters, self.agents_have_claude_code())?;
         let known = companies::read(&webview);
+        self.share_claude(&webview, &known);
         let company = known.companies.iter().flatten().find(|company| company.id == id).cloned();
         *self.companies.lock().unwrap() = Some(known);
         if let Some(company) = company {

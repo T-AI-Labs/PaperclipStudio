@@ -222,7 +222,7 @@ export async function api<T>(paperclip: Page, path: string): Promise<T> {
       return (await paperclip.evaluate((path) => fetch(path).then((response) => response.json()), path)) as T
     } catch (error) {
       // The app moves Paperclip to another company by navigating it, which ends a request under way.
-      if (attempt === 3 || !String(error).includes('Execution context was destroyed')) throw error
+      if (attempt === 3 || !/Execution context was destroyed|Failed to fetch/.test(String(error))) throw error
       await paperclip.waitForLoadState()
     }
   }
