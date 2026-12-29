@@ -855,10 +855,15 @@ impl Client {
         self.companies.lock().unwrap().clone().filter(|known| known.view == view)
     }
 
+    /// Whether the agents of the connection in front run on this computer and find the user's Claude Code here.
+    fn agents_have_claude_code(&self) -> bool {
+        self.current.lock().unwrap().as_ref().is_some_and(|connection| connection.mode == ConnectionMode::LocalEmbedded) && crate::assistant::find().is_some()
+    }
+
     /// Imports a template as a new company and switches to it once Paperclip has made it.
     pub fn import_template(&self, source: &companies::TemplateSource, name: Option<&str>, secrets: &HashMap<String, String>, adapters: &HashMap<String, companies::AdapterOverride>) -> Result<(), String> {
         let webview = self.paperclip_webview().ok_or_else(|| i18n::t("Keine Paperclip-Verbindung ist offen.").to_owned())?;
-        let id = companies::import(&webview, source, name, secrets, adapters)?;
+        let id = companies::import(&webview, source, name, secrets, adapters, self.agents_have_claude_code())?;
         let known = companies::read(&webview);
         let company = known.companies.iter().flatten().find(|company| company.id == id).cloned();
         *self.companies.lock().unwrap() = Some(known);
@@ -872,7 +877,7 @@ impl Client {
     /// Imports agents or skills of a package into a company that exists and shows them there.
     pub fn add_to_company(&self, source: &companies::TemplateSource, addition: &companies::Addition, secrets: &HashMap<String, String>, adapters: &HashMap<String, companies::AdapterOverride>) -> Result<(), String> {
         let webview = self.paperclip_webview().ok_or_else(|| i18n::t("Keine Paperclip-Verbindung ist offen.").to_owned())?;
-        companies::add(&webview, source, addition, secrets, adapters)?;
+        companies::add(&webview, source, addition, secrets, adapters, self.agents_have_claude_code())?;
         if let Some(company) = self.known_companies().and_then(|known| known.companies?.into_iter().find(|company| company.id == addition.company())) {
             companies::reopen(&webview, &company, if addition.skills_only() { "skills" } else { "agents" });
         }

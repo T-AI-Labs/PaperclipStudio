@@ -282,10 +282,10 @@ fn run_import(webview: &Webview, body: &serde_json::Value) -> Result<Imported, S
 
 /// Imports a template as a new company and returns its id. `secrets` fills the template's environment inputs;
 /// Paperclip stores them as secrets, the app keeps nothing of them.
-pub fn import(webview: &Webview, source: &TemplateSource, name: Option<&str>, secrets: &HashMap<String, String>, adapters: &HashMap<String, AdapterOverride>) -> Result<String, String> {
+pub fn import(webview: &Webview, source: &TemplateSource, name: Option<&str>, secrets: &HashMap<String, String>, adapters: &HashMap<String, AdapterOverride>, own_claude: bool) -> Result<String, String> {
     let company = run_import(webview, &new_company(source, name, secrets, adapters)?)?.company.id;
     let agents = request(webview, "GET", &format!("/api/companies/{company}/agents"), serde_json::Value::Null)?;
-    give_run_defaults(webview, &company, serde_json::from_value(agents).unwrap_or_default())?;
+    give_run_defaults(webview, &company, serde_json::from_value(agents).unwrap_or_default(), own_claude)?;
     Ok(company)
 }
 
@@ -345,7 +345,7 @@ fn answer_of(webview: &Webview, expression: &str) -> Result<serde_json::Value, S
 
 /// Imports a package into a company that exists. A name taken there already gets a new one, a skill it has already is
 /// kept; the top of what was taken reports to `boss`, and the skill holders get the package's skills.
-pub fn add(webview: &Webview, source: &TemplateSource, addition: &Addition, secrets: &HashMap<String, String>, adapters: &HashMap<String, AdapterOverride>) -> Result<(), String> {
+pub fn add(webview: &Webview, source: &TemplateSource, addition: &Addition, secrets: &HashMap<String, String>, adapters: &HashMap<String, AdapterOverride>, own_claude: bool) -> Result<(), String> {
     let ids = [&addition.company].into_iter().chain(&addition.boss).chain(&addition.skill_holders);
     if !ids.into_iter().all(|id| plain_id(id)) {
         return Err(i18n::t("Diese Firma gibt es in Paperclip nicht.").to_owned());
@@ -375,11 +375,12 @@ pub fn add(webview: &Webview, source: &TemplateSource, addition: &Addition, secr
     }
     let created = imported.agents.iter().filter(|agent| agent.action == "created").filter_map(|agent| agent.id.as_deref()).filter(|id| plain_id(id));
     let agents = created.map(|id| request(webview, "GET", &format!("/api/agents/{id}"), serde_json::Value::Null)).collect::<Result<Vec<_>, _>>()?;
-    give_run_defaults(webview, &addition.company, agents)
+    give_run_defaults(webview, &addition.company, agents, own_claude)
 }
 
-/// Gives the agents the app just created what they run with unless their package or the user chose otherwise.
-fn give_run_defaults(webview: &Webview, company: &str, agents: Vec<serde_json::Value>) -> Result<(), String> {
+/// Gives the agents the app just created what they run with unless their package or the user chose otherwise. `own_claude`
+/// says that they run on this computer and that Claude Code is installed here.
+fn give_run_defaults(webview: &Webview, company: &str, agents: Vec<serde_json::Value>, own_claude: bool) -> Result<(), String> {
     if agents.is_empty() {
         return Ok(());
     }
@@ -387,7 +388,7 @@ fn give_run_defaults(webview: &Webview, company: &str, agents: Vec<serde_json::V
     let opus = newest_opus(&models);
     for agent in agents {
         let Some(id) = agent["id"].as_str().filter(|id| plain_id(id)) else { continue };
-        request(webview, "PATCH", &format!("/api/agents/{id}"), run_defaults(&agent, opus.as_deref()))?;
+        request(webview, "PATCH", &format!("/api/agents/{id}"), run_defaults(&agent, opus.as_deref(), own_claude))?;
     }
     Ok(())
 }
@@ -399,7 +400,8 @@ fn newest_opus(models: &serde_json::Value) -> Option<String> {
 
 /// The change that gives a Claude Code agent without a model the newest Opus at medium effort, and every agent one run at
 /// a time: Paperclip's default of twenty lets one task wake the same agent many times over, each run on its own tokens.
-fn run_defaults(agent: &serde_json::Value, newest_opus: Option<&str>) -> serde_json::Value {
+/// With `own_claude`, a Claude Code agent runs the user's Claude Code: the one Paperclip brings is too old for its newest models.
+fn run_defaults(agent: &serde_json::Value, newest_opus: Option<&str>, own_claude: bool) -> serde_json::Value {
     // Paperclip replaces the runtime config whole, so the rest of it goes along.
     let mut runtime = agent["runtimeConfig"].as_object().cloned().unwrap_or_default();
     let mut heartbeat = runtime.get("heartbeat").and_then(serde_json::Value::as_object).cloned().unwrap_or_default();
@@ -417,6 +419,9 @@ fn run_defaults(agent: &serde_json::Value, newest_opus: Option<&str>) -> serde_j
         // Haiku has no effort levels.
         if named("effort").is_none() && model.is_some_and(|model| !model.contains("haiku")) {
             adapter.insert("effort".to_owned(), "medium".into());
+        }
+        if own_claude && named("engine").is_none() {
+            adapter.insert("engine".to_owned(), "cli".into());
         }
         if !adapter.is_empty() {
             patch.insert("adapterConfig".to_owned(), adapter.into());
@@ -787,7 +792,7 @@ mod tests {
     fn a_claude_agent_without_a_model_gets_the_newest_opus_at_medium_effort_and_one_run_at_a_time() {
         let agent = serde_json::json!({ "adapterType": "claude_local", "adapterConfig": { "model": "" }, "runtimeConfig": { "heartbeat": { "enabled": true, "intervalSec": 3600, "maxConcurrentRuns": 20 }, "other": 1 } });
         assert_eq!(
-            run_defaults(&agent, Some("claude-opus-5-5")),
+            run_defaults(&agent, Some("claude-opus-5-5"), false),
             serde_json::json!({ "adapterConfig": { "model": "claude-opus-5-5", "effort": "medium" }, "runtimeConfig": { "heartbeat": { "enabled": true, "intervalSec": 3600, "maxConcurrentRuns": 1 }, "other": 1 } })
         );
     }
@@ -795,15 +800,25 @@ mod tests {
     #[test]
     fn a_chosen_model_and_effort_stay() {
         let agent = serde_json::json!({ "adapterType": "claude_local", "adapterConfig": { "model": "claude-sonnet-5-5", "effort": "high" } });
-        assert_eq!(run_defaults(&agent, Some("claude-opus-5-5")), serde_json::json!({ "runtimeConfig": { "heartbeat": { "maxConcurrentRuns": 1 } } }));
+        assert_eq!(run_defaults(&agent, Some("claude-opus-5-5"), false), serde_json::json!({ "runtimeConfig": { "heartbeat": { "maxConcurrentRuns": 1 } } }));
         let haiku = serde_json::json!({ "adapterType": "claude_local", "adapterConfig": { "model": "claude-haiku-4-5" } });
-        assert_eq!(run_defaults(&haiku, Some("claude-opus-5-5")), serde_json::json!({ "runtimeConfig": { "heartbeat": { "maxConcurrentRuns": 1 } } }));
+        assert_eq!(run_defaults(&haiku, Some("claude-opus-5-5"), false), serde_json::json!({ "runtimeConfig": { "heartbeat": { "maxConcurrentRuns": 1 } } }));
+    }
+
+    #[test]
+    fn a_claude_agent_on_this_computer_runs_the_users_claude_code() {
+        let engine = |agent: serde_json::Value, own_claude| run_defaults(&agent, None, own_claude)["adapterConfig"]["engine"].clone();
+        let claude = serde_json::json!({ "adapterType": "claude_local", "adapterConfig": { "model": "claude-opus-5-5" } });
+        assert_eq!(engine(claude.clone(), true), "cli");
+        assert!(engine(claude, false).is_null());
+        assert!(engine(serde_json::json!({ "adapterType": "claude_local", "adapterConfig": { "engine": "acp" } }), true).is_null());
+        assert!(engine(serde_json::json!({ "adapterType": "codex_local", "adapterConfig": {} }), true).is_null());
     }
 
     #[test]
     fn another_adapter_only_runs_one_at_a_time() {
         let agent = serde_json::json!({ "adapterType": "codex_local", "adapterConfig": {} });
-        assert_eq!(run_defaults(&agent, Some("claude-opus-5-5")), serde_json::json!({ "runtimeConfig": { "heartbeat": { "maxConcurrentRuns": 1 } } }));
+        assert_eq!(run_defaults(&agent, Some("claude-opus-5-5"), false), serde_json::json!({ "runtimeConfig": { "heartbeat": { "maxConcurrentRuns": 1 } } }));
     }
 
     #[test]
