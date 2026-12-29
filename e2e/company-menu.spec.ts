@@ -30,6 +30,8 @@ test('switches the company from the menu Firma', async ({ app, company, papercli
   await shell.getByRole('menuitemcheckbox', { name: company.name }).click()
 
   await expect(paperclip).toHaveURL(new RegExp(`/${await prefixOf(paperclip, company.id)}/`))
+  // While Paperclip's page still loads, the menu opened next was seen to close by itself.
+  await paperclip.waitForLoadState()
   await shell.getByRole('menuitem', { name: 'Firma', exact: true }).click()
   await expect(shell.getByRole('menuitemcheckbox', { name: company.name })).toBeChecked()
   await expect(shell.getByRole('menuitemcheckbox', { name: other.name })).not.toBeChecked()
